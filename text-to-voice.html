@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="am">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Claude 2 - Text to Voice</title>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI', 'Noto Sans Ethiopic', sans-serif;
+    background: linear-gradient(135deg, #1a1a2e, #16213e);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    color: #fff;
+  }
+  .card {
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 20px;
+    padding: 30px;
+    max-width: 480px;
+    width: 100%;
+    backdrop-filter: blur(10px);
+  }
+  h1 {
+    font-size: 24px;
+    margin-bottom: 6px;
+    background: linear-gradient(90deg, #a78bfa, #60a5fa);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .subtitle { color: #9ca3af; font-size: 13px; margin-bottom: 20px; }
+  textarea {
+    width: 100%;
+    min-height: 120px;
+    background: rgba(255,255,255,0.07);
+    border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 12px;
+    color: #fff;
+    padding: 14px;
+    font-size: 15px;
+    resize: vertical;
+    outline: none;
+  }
+  textarea:focus { border-color: #a78bfa; }
+  .controls {
+    display: flex;
+    gap: 10px;
+    margin-top: 14px;
+    flex-wrap: wrap;
+  }
+  select, button {
+    flex: 1;
+    min-width: 120px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: none;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  select {
+    background: rgba(255,255,255,0.08);
+    color: #fff;
+    border: 1px solid rgba(255,255,255,0.15);
+  }
+  .btn-play {
+    background: linear-gradient(90deg, #7c3aed, #2563eb);
+    color: #fff;
+  }
+  .btn-play:active { transform: scale(0.97); }
+  .btn-stop {
+    background: rgba(255,255,255,0.1);
+    color: #fff;
+  }
+  .row2 { display: flex; gap: 10px; margin-top: 10px; }
+  .slider-group { margin-top: 16px; }
+  .slider-group label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13px;
+    color: #d1d5db;
+    margin-bottom: 4px;
+  }
+  input[type="range"] { width: 100%; accent-color: #a78bfa; }
+  .status {
+    margin-top: 14px;
+    font-size: 12px;
+    color: #9ca3af;
+    text-align: center;
+    min-height: 16px;
+  }
+  .btn-download {
+    width: 100%;
+    margin-top: 10px;
+    background: rgba(52, 211, 153, 0.15);
+    border: 1px solid rgba(52, 211, 153, 0.4);
+    color: #34d399;
+  }
+  .btn-download:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+  /* Login screen */
+  #loginScreen .card { text-align: center; }
+  .login-btn {
+    width: 100%;
+    padding: 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(255,255,255,0.15);
+    background: rgba(255,255,255,0.06);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+    margin-top: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    cursor: pointer;
+  }
+  .login-btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+  }
+  .login-btn.soon::after {
+    content: "በቅርቡ";
+    font-size: 11px;
+    color: #9ca3af;
+    margin-left: 6px;
+  }
+  #googleSignInDiv { display: flex; justify-content: center; margin-top: 10px; }
+  .user-badge {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(255,255,255,0.06);
+    border-radius: 10px;
+    padding: 8px 12px;
+    margin-bottom: 16px;
+    font-size: 13px;
+  }
+  .user-badge img { width: 26px; height: 26px; border-radius: 50%; }
+  .user-badge .logout { margin-left: auto; color: #f87171; cursor: pointer; font-size: 12px; }
+  #appScreen { display: none; }
+</style>
+</head>
+<body>
+
+<div id="loginScreen">
+  <div class="card">
+    <h1>🎙️ Claude 2</h1>
+    <div class="subtitle">ተጠቅመህ ለመቀጠል ግባ / Sign in to continue</div>
+
+    <div id="googleSignInDiv"></div>
+
+    <button class="login-btn soon" disabled>📘 Facebook</button>
+    <button class="login-btn soon" disabled>✉️ Email</button>
+
+    <div class="status" id="loginStatus" style="margin-top:16px;">
+      ⚠️ Google login ገና setup አልተደረገለትም — ከታች ያለውን መመሪያ ተከተል
+    </div>
+    <div style="text-align:left; font-size:12px; color:#9ca3af; margin-top:10px; line-height:1.6;">
+      1. <b>console.cloud.google.com</b> ግባ (ነፃ)<br>
+      2. New Project → OAuth consent screen ፍጠር<br>
+      3. Credentials → OAuth Client ID → "Web application"<br>
+      4. Authorized JavaScript origins ላይ የ site URL ጨምር (ለምሳሌ GitHub Pages link)<br>
+      5. ያገኘኸውን Client ID ወደ ኮድ ውስጥ <code>YOUR_GOOGLE_CLIENT_ID</code> ቦታ ለጥፍ
+    </div>
+
+    <div style="margin-top:18px; border-top:1px solid rgba(255,255,255,0.1); padding-top:14px;">
+      <span onclick="skipLogin()" style="color:#a78bfa; font-size:13px; cursor:pointer; text-decoration:underline;">
+        ⏭️ ያለ login ሞክር (ለ testing ብቻ)
+      </span>
+    </div>
+  </div>
+</div>
+
+<div id="appScreen">
+<div class="card">
+  <div class="user-badge" id="userBadge" style="display:none;">
+    <img id="userPic" src="" alt="">
+    <span id="userName"></span>
+    <span class="logout" onclick="logout()">ውጣ / Logout</span>
+  </div>
+
+  <h1>🎙️ Claude 2</h1>
+  <div class="subtitle">Text to Voice — English & Amharic</div>
+
+  <textarea id="textInput" placeholder="ጽሁፍህን እዚህ ጻፍ... / Type your text here...">ሰላም! ይሄ የኔ የመጀመሪያ AI ፕሮጀክት ነው።</textarea>
+
+  <div class="controls">
+    <select id="engineSelect">
+      <option value="browser">🌐 Browser Voice (English)</option>
+      <option value="google">🗣️ Google Translate (አማርኛ/English)</option>
+    </select>
+  </div>
+
+  <div class="controls" id="browserVoiceRow">
+    <select id="voiceSelect"></select>
+  </div>
+
+  <div class="row2">
+    <button class="btn-play" onclick="speak()">▶ አጫውት / Play</button>
+    <button class="btn-stop" onclick="stopSpeak()">⏹ አቁም / Stop</button>
+  </div>
+
+  <button class="btn-download" id="downloadBtn" onclick="downloadAudio()" disabled>
+    ⬇ አውርድ / Download (Google engine ብቻ)
+  </button>
+
+  <div class="slider-group">
+    <label><span>ፍጥነት / Speed</span><span id="rateVal">1.0</span></label>
+    <input type="range" id="rate" min="0.5" max="2" step="0.1" value="1">
+  </div>
+  <div class="slider-group">
+    <label><span>ድምፅ ከፍታ / Pitch</span><span id="pitchVal">1.0</span></label>
+    <input type="range" id="pitch" min="0" max="2" step="0.1" value="1">
+  </div>
+
+  <div class="status" id="status"></div>
+  <audio id="gAudio" style="display:none"></audio>
+</div>
+</div><!-- /appScreen -->
+
+<script>
+const GOOGLE_CLIENT_ID = "YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com";
+
+function handleGoogleLogin(response) {
+  const payload = JSON.parse(atob(response.credential.split('.')[1]));
+  showApp({ name: payload.name, picture: payload.picture, email: payload.email });
+}
+
+function initGoogleLogin() {
+  if (GOOGLE_CLIENT_ID.startsWith("YOUR_")) {
+    document.getElementById('loginStatus').textContent =
+      '⚠️ Google login ገና setup አልተደረገለትም — ከታች ያለውን መመሪያ ተከተል';
+    return;
+  }
+  google.accounts.id.initialize({
+    client_id: GOOGLE_CLIENT_ID,
+    callback: handleGoogleLogin
+  });
+  google.accounts.id.renderButton(
+    document.getElementById('googleSignInDiv'),
+    { theme: 'filled_black', size: 'large', shape: 'pill', width: 260 }
+  );
+  document.getElementById('loginStatus').textContent = '';
+}
+window.addEventListener('load', () => setTimeout(initGoogleLogin, 300));
+
+function showApp(user) {
+  document.getElementById('loginScreen').style.display = 'none';
+  document.getElementById('appScreen').style.display = 'block';
+  if (user) {
+    document.getElementById('userBadge').style.display = 'flex';
+    document.getElementById('userPic').src = user.picture || '';
+    document.getElementById('userName').textContent = user.name || user.email || 'እንኳን ደህና መጣህ';
+  }
+}
+
+function skipLogin() {
+  showApp(null);
+}
+
+function logout() {
+  document.getElementById('appScreen').style.display = 'none';
+  document.getElementById('loginScreen').style.display = 'block';
+  document.getElementById('userBadge').style.display = 'none';
+}
+</script>
+
+<script>
+const synth = window.speechSynthesis;
+const voiceSelect = document.getElementById('voiceSelect');
+const statusEl = document.getElementById('status');
+const engineSelect = document.getElementById('engineSelect');
+const browserVoiceRow = document.getElementById('browserVoiceRow');
+const gAudio = document.getElementById('gAudio');
+let voices = [];
+
+engineSelect.addEventListener('change', () => {
+  browserVoiceRow.style.display = engineSelect.value === 'browser' ? 'flex' : 'none';
+  statusEl.textContent = engineSelect.value === 'google'
+    ? '🗣️ Google Translate ድምፅ ተመርጧል (አማርኛ ይሰራል)'
+    : '';
+  document.getElementById('downloadBtn').disabled = true;
+});
+browserVoiceRow.style.display = 'flex';
+
+function splitByLength(text, maxLen = 190) {
+  const chunks = [];
+  let remaining = text.trim();
+  while (remaining.length > 0) {
+    if (remaining.length <= maxLen) {
+      chunks.push(remaining);
+      break;
+    }
+    let cut = remaining.lastIndexOf(' ', maxLen);
+    if (cut === -1) cut = maxLen;
+    chunks.push(remaining.slice(0, cut));
+    remaining = remaining.slice(cut).trim();
+  }
+  return chunks;
+}
+
+function splitByLanguage(text) {
+  const matches = text.match(/[\u1200-\u137F\s]+|[^\u1200-\u137F]+/g) || [];
+  const segments = [];
+
+  for (const raw of matches) {
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    const isAmharic = /[\u1200-\u137F]/.test(trimmed);
+    segments.push({ text: trimmed, lang: isAmharic ? 'am' : 'en' });
+  }
+
+  const merged = [];
+  for (const seg of segments) {
+    const last = merged[merged.length - 1];
+    if (last && last.lang === seg.lang) {
+      last.text += ' ' + seg.text;
+    } else {
+      merged.push({ ...seg });
+    }
+  }
+  return merged;
+}
+
+let lastAudioBlobs = [];
+const downloadBtn = document.getElementById('downloadBtn');
+
+async function speakGoogle(text) {
+  const segments = splitByLanguage(text);
+
+  const chunks = [];
+  for (const seg of segments) {
+    for (const piece of splitByLength(seg.text)) {
+      chunks.push({ text: piece, lang: seg.lang });
+    }
+  }
+
+  statusEl.textContent = `🔊 እየተጫወተ ነው... (${chunks.length} ክፍል)`;
+  lastAudioBlobs = [];
+  downloadBtn.disabled = true;
+  let corsBlocked = false;
+
+  for (let i = 0; i < chunks.length; i++) {
+    const { text: chunkText, lang } = chunks[i];
+    const url = `https://translate.google.com/translate_tts?ie=UTF-8&q=${encodeURIComponent(chunkText)}&tl=${lang}&client=tw-ob`;
+
+    try {
+      const res = await fetch(url, { mode: 'cors' });
+      if (!res.ok) throw new Error('fetch failed');
+      const blob = await res.blob();
+      lastAudioBlobs.push(blob);
+      gAudio.src = URL.createObjectURL(blob);
+    } catch (e) {
+      corsBlocked = true;
+      gAudio.src = url;
+    }
+
+    try {
+      await gAudio.play();
+      await new Promise(resolve => { gAudio.onended = resolve; gAudio.onerror = resolve; });
+    } catch (e) {
+      statusEl.textContent = '❌ ስህተት፦ Internet ፈትሽ ወይም CORS ተከልክሏል';
+      return;
+    }
+  }
+
+  if (corsBlocked || lastAudioBlobs.length === 0) {
+    statusEl.textContent = '✅ ተጠናቅቋል (⚠️ download አልተቻለም — CORS ገድቧል)';
+    downloadBtn.disabled = true;
+  } else {
+    statusEl.textContent = '✅ ተጠናቅቋል — አሁን ማውረድ ትችላለህ';
+    downloadBtn.disabled = false;
+  }
+}
+
+function downloadAudio() {
+  if (lastAudioBlobs.length === 0) return;
+  const combined = new Blob(lastAudioBlobs, { type: 'audio/mpeg' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(combined);
+  link.download = `claude2-voice-${Date.now()}.mp3`;
+  link.click();
+}
+
+function loadVoices() {
+  voices = synth.getVoices();
+  voiceSelect.innerHTML = '';
+
+  if (voices.length === 0) {
+    statusEl.textContent = 'ድምፆች እየተጫኑ ነው... / Loading voices...';
+    return;
+  }
+
+  const sorted = [...voices].sort((a, b) => {
+    const score = v => v.lang.startsWith('am') ? 0 : v.lang.startsWith('en') ? 1 : 2;
+    return score(a) - score(b);
+  });
+
+  sorted.forEach((v, i) => {
+    const opt = document.createElement('option');
+    opt.value = voices.indexOf(v);
+    opt.textContent = `${v.name} (${v.lang})`;
+    voiceSelect.appendChild(opt);
+  });
+
+  const hasAmharic = voices.some(v => v.lang.startsWith('am'));
+  statusEl.textContent = hasAmharic
+    ? '✅ የአማርኛ ድምፅ ተገኝቷል!'
+    : '⚠️ የአማርኛ ድምፅ በዚህ browser/device አልተገኘም — እንግሊዝኛ ብቻ ይሰራል። (Chrome on Android ሞክር)';
+}
+
+synth.onvoiceschanged = loadVoices;
+loadVoices();
+
+document.getElementById('rate').addEventListener('input', e => {
+  document.getElementById('rateVal').textContent = e.target.value;
+});
+document.getElementById('pitch').addEventListener('input', e => {
+  document.getElementById('pitchVal').textContent = e.target.value;
+});
+
+function speak() {
+  stopSpeak();
+  const text = document.getElementById('textInput').value.trim();
+  if (!text) {
+    statusEl.textContent = 'እባክህ ጽሁፍ ጻፍ / Please enter text';
+    return;
+  }
+
+  if (engineSelect.value === 'google') {
+    speakGoogle(text);
+    return;
+  }
+
+  const utter = new SpeechSynthesisUtterance(text);
+  const selectedVoice = voices[voiceSelect.value];
+  if (selectedVoice) utter.voice = selectedVoice;
+  utter.rate = parseFloat(document.getElementById('rate').value);
+  utter.pitch = parseFloat(document.getElementById('pitch').value);
+
+  utter.onstart = () => statusEl.textContent = '🔊 እየተጫወተ ነው...';
+  utter.onend = () => statusEl.textContent = '✅ ተጠናቅቋል';
+  utter.onerror = () => statusEl.textContent = '❌ ስህተት ተከስቷል';
+
+  synth.speak(utter);
+}
+
+function stopSpeak() {
+  synth.cancel();
+  gAudio.pause();
+  gAudio.currentTime = 0;
+}
+</script>
+
+</body>
+</html>
